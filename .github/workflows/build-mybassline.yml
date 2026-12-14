@@ -1,0 +1,39 @@
+name: Build MyBassLine
+
+on:
+  push:
+    paths:
+      - 'MyBassLine/**'
+      - '.github/workflows/build-mybassline.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: MyBassLine
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (downloads JUCE)
+        run: cmake -S . -B build
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target MyBassLine_VST3
+
+      - name: Zip plugin
+        shell: pwsh
+        run: Compress-Archive -Path build/MyBassLine_artefacts/Release/VST3/MyBassLine.vst3 -DestinationPath MyBassLine-Windows-VST3.zip
+
+      - name: Publish download (Releases page)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mybassline-${{ github.run_number }}
+          name: MyBassLine build ${{ github.run_number }}
+          body: Download MyBassLine-Windows-VST3.zip, unzip it, and put the MyBassLine.vst3 folder in C:\Program Files\Common Files\VST3
+          files: MyBassLine/MyBassLine-Windows-VST3.zip
+          make_latest: false

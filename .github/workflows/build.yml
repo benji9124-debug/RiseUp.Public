@@ -2,6 +2,9 @@ name: Build RiseUp
 
 on:
   push:
+    paths-ignore:
+      - 'MyBassLine/**'
+      - '.github/workflows/build-mybassline.yml'
   workflow_dispatch:
 
 permissions:
