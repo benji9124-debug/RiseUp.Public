@@ -157,6 +157,20 @@ inline void remapScale (Pattern& p, int oldScale, int newScale)
     }
 }
 
+// Change the pattern length: longer repeats the existing line, shorter cuts it.
+inline Pattern resizeBars (const Pattern& p, int newBars)
+{
+    Pattern out;
+    out.bars = newBars;
+    const int L = out.lengthSteps();
+    const int old = std::max (1, p.lengthSteps());
+    for (int start = 0; start < L; start += old)
+        for (int i = 0; i < p.num; ++i)
+            if (p.notes[i].step + start < L) { Note n = p.notes[i]; n.step += start; out.add (n); }
+    out.sortAndFix();
+    return out;
+}
+
 //==============================================================================
 class Generator
 {
@@ -227,7 +241,7 @@ public:
         const int k = floorDiv (minNote - key, 12);
         const int endSteps = (int) std::ceil (end * 4.0 - 0.01);
         out.bars = 1;
-        while (out.bars < 8 && out.bars * kStepsPerBar < endSteps) out.bars *= 2;
+        while (out.bars < 16 && out.bars * kStepsPerBar < endSteps) out.bars *= 2;
 
         // keep the lowest note when several start on the same step
         std::vector<RawNote> sorted = raw;
@@ -392,16 +406,23 @@ private:
                 if (out.notes[i].step / 16 == b) out.notes[i].semi = snap (out.notes[i].semi + amount, sc);
         };
         if (bars == 2 && chance (p.movement * 0.35f)) shiftBar (1, shifts[irand (0, 3)]);
-        if (bars == 4 && chance (p.movement * 0.7f))  shiftBar (2, shifts[irand (0, 3)]);
-        if (bars == 8 && chance (p.movement * 0.7f))
+        if (bars >= 4 && chance (p.movement * 0.7f))
         {
             const int s = shifts[irand (0, 3)];
-            shiftBar (2, s); shiftBar (6, s);
+            for (int b = 2; b < bars; b += 4) shiftBar (b, s);   // 3rd bar of every 4-bar phrase
         }
 
-        // 6) end-of-phrase fill
+        // 6) long patterns: the second half answers the first with small changes
+        if (bars >= 8)
+            for (int i = 0; i < out.num; ++i)
+                if (out.notes[i].step >= out.lengthSteps() / 2 && chance (0.12f + 0.15f * p.movement))
+                    out.notes[i].semi = pickTechInterval (p, sc, false);
+
+        // 7) end-of-phrase fills (every 8 bars in long patterns)
         if (bars >= 2 && chance (p.variation))
             addFill (p, out, chance (p.variation * 0.6f) ? 8 : 4, true);
+        if (bars == 16 && chance (p.variation))
+            addFillAt (p, out, 8 * 16, chance (p.variation * 0.6f) ? 8 : 4, true);
     }
 
     // ---------------------------------------------------------------- deep house
@@ -435,13 +456,13 @@ private:
         if (p.movement < 0.3f) pi = irand (0, 2);
         else if (p.movement < 0.6f) pi = chance (0.5f) ? irand (1, 2) : irand (3, 8);
         else pi = irand (3, 8);
-        int chord[8];
-        for (int b = 0; b < 8; ++b)
+        int chord[16];
+        for (int b = 0; b < 16; ++b)
         {
             if (bars == 1) chord[b] = 0;
             else if (bars == 2) chord[b] = (b == 0) ? 0 : (progs[pi][2] != 0 ? progs[pi][2] : progs[pi][1]);
             else if (bars == 4) chord[b] = progs[pi][b % 4];
-            else chord[b] = progs[pi][(b / 2) % 4];
+            else chord[b] = progs[pi][(b / 2) % 4];   // 8 and 16 bars: 2 bars per chord
         }
 
         // 2) one-bar rhythm, reused with small mutations
@@ -513,20 +534,30 @@ private:
 
         if (bars >= 2 && chance (p.variation * 0.8f))
             addFill (p, out, 4, false);
+        if (bars == 16 && chance (p.variation * 0.8f))
+            addFillAt (p, out, 8 * 16, 4, false);
     }
 
     // ---------------------------------------------------------------- fills
     void addFill (const GenParams& p, Pattern& out, int steps, bool tech)
     {
+        addFillAt (p, out, out.lengthSteps(), steps, tech);
+    }
+
+    // fill the `steps` sixteenths that end at step `endStep`
+    void addFillAt (const GenParams& p, Pattern& out, int endStep, int steps, bool tech)
+    {
         const auto& sc = scaleDef (p.scale);
-        const int L = out.lengthSteps();
+        const int L = endStep;
         const int from = L - steps;
         // remove old notes in the fill zone
         Pattern keep; keep.bars = out.bars;
         int lastSemi = 0;
         for (int i = 0; i < out.num; ++i)
         {
-            if (out.notes[i].step < from) { keep.add (out.notes[i]); lastSemi = out.notes[i].semi; }
+            const int st = out.notes[i].step;
+            if (st < from || st >= L) keep.add (out.notes[i]);
+            if (st < from) lastSemi = out.notes[i].semi;
         }
         static const float posW[4] = { 0.55f, 0.6f, 0.95f, 0.7f };
         int semi = lastSemi;

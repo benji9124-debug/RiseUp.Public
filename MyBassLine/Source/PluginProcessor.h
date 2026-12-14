@@ -65,6 +65,7 @@ public:
 private:
     void timerCallback() override;
     void pushPattern (const mbl::Pattern& p, bool addToHistory);
+    void syncBarsParam();
     mbl::GenParams currentGenParams() const;
     mbl::EngineSettings currentEngineSettings() const;
     int midiBase() const;

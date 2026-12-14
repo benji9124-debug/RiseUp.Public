@@ -10,7 +10,7 @@ or play it straight from the plugin with its built-in bass sound.
 3. In FL Studio: Options > Manage plugins > Find installed plugins. Add MyBassLine to the Channel rack as an instrument.
 
 ## Use
-- **Style / Key / Scale / Bars**: set these, then press **ROLL**.
+- **Style / Key / Scale / Bars**: set these, then press **ROLL**. Bars (1-16) applies straight away: a longer length repeats your current line, then ROLL writes a fresh one at that length.
 - **ROLL**: writes a new bassline. **MUTATE**: a variation of the current one. **< >**: step through previous rolls.
 - **Click a note** to lock it (it turns white). Locked notes stay put when you roll again. **UNLOCK** clears them.
 - **PLAY**: preview with drums while FL is stopped. When FL plays, the plugin follows the song in time.

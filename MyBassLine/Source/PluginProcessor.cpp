@@ -11,7 +11,8 @@ juce::StringArray makeList (const char* (*fn) (int), int count)
 }
 const char* scaleNameFn (int i) { return mbl::scaleDef (i).name; }
 const char* soundNameFn (int i) { return mbl::soundPreset (i).name; }
-const int kBarsChoices[] = { 1, 2, 4, 8 };
+const int kBarsChoices[] = { 1, 2, 4, 8, 16 };
+int barsIndexFor (int bars) { return bars <= 1 ? 0 : bars == 2 ? 1 : bars <= 4 ? 2 : bars <= 8 ? 3 : 4; }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout MyBassLineProcessor::createLayout()
@@ -24,7 +25,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MyBassLineProcessor::createL
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "style", 1 }, "Style", makeList (mbl::styleName, mbl::NumStyles), 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "key", 1 }, "Key", makeList (mbl::keyName, 12), 9));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "scale", 1 }, "Scale", makeList (scaleNameFn, mbl::kNumScales), 0));
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "bars", 1 }, "Bars", StringArray { "1 bar", "2 bars", "4 bars", "8 bars" }, 2));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "bars", 1 }, "Bars", StringArray { "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 2));
 
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "density", 1 },   "Density",  NormalisableRange<float> (0, 1), 0.5f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "movement", 1 },  "Movement", NormalisableRange<float> (0, 1), 0.35f, pct));
@@ -74,7 +75,7 @@ mbl::GenParams MyBassLineProcessor::currentGenParams() const
     mbl::GenParams g;
     g.style = (int) v ("style");
     g.scale = (int) v ("scale");
-    g.bars = kBarsChoices[juce::jlimit (0, 3, (int) v ("bars"))];
+    g.bars = kBarsChoices[juce::jlimit (0, 4, (int) v ("bars"))];
     g.density = v ("density");
     g.movement = v ("movement");
     g.octaves = v ("octaves");
@@ -140,11 +141,18 @@ void MyBassLineProcessor::mutate()
     pushPattern (p, true);
 }
 
+void MyBassLineProcessor::syncBarsParam()
+{
+    if (auto* bp = apvts.getParameter ("bars"))
+        bp->setValueNotifyingHost (bp->convertTo0to1 ((float) barsIndexFor (current.bars)));
+}
+
 void MyBassLineProcessor::goBack()
 {
     if (! canGoBack()) return;
     --historyIndex;
     pushPattern (history[(size_t) historyIndex], false);
+    syncBarsParam();
 }
 
 void MyBassLineProcessor::goForward()
@@ -152,6 +160,7 @@ void MyBassLineProcessor::goForward()
     if (! canGoForward()) return;
     ++historyIndex;
     pushPattern (history[(size_t) historyIndex], false);
+    syncBarsParam();
 }
 
 void MyBassLineProcessor::toggleLock (int i)
@@ -172,6 +181,11 @@ void MyBassLineProcessor::clearLocks()
 void MyBassLineProcessor::timerCallback()
 {
     // When the scale changes, re-map the existing notes into the new scale.
+    // When Bars changes, apply it straight away: longer repeats the line, shorter cuts it.
+    const int wantBars = kBarsChoices[juce::jlimit (0, 4, (int) apvts.getRawParameterValue ("bars")->load())];
+    if (wantBars != current.bars)
+        pushPattern (mbl::resizeBars (current, wantBars), true);
+
     const int sc = (int) apvts.getRawParameterValue ("scale")->load();
     if (sc != lastScale)
     {
@@ -328,9 +342,8 @@ bool MyBassLineProcessor::importMidiFile (const juce::File& file)
     auto p = mbl::Generator::fromMidi (raw, key, sc);
 
     // match the Bars setting to the imported length
-    int barsIndex = p.bars == 1 ? 0 : p.bars == 2 ? 1 : p.bars == 4 ? 2 : 3;
     if (auto* bp = apvts.getParameter ("bars"))
-        bp->setValueNotifyingHost (bp->convertTo0to1 ((float) barsIndex));
+        bp->setValueNotifyingHost (bp->convertTo0to1 ((float) barsIndexFor (p.bars)));
 
     pushPattern (p, true);
     return true;
@@ -376,7 +389,7 @@ void MyBassLineProcessor::setStateInformation (const void* data, int sizeInBytes
     if (pat.isValid())
     {
         mbl::Pattern p;
-        p.bars = juce::jlimit (1, 8, (int) pat.getProperty ("bars", 4));
+        p.bars = juce::jlimit (1, 16, (int) pat.getProperty ("bars", 4));
         for (int i = 0; i < pat.getNumChildren() && p.num < mbl::kMaxNotes; ++i)
         {
             auto nv = pat.getChild (i);
@@ -392,6 +405,7 @@ void MyBassLineProcessor::setStateInformation (const void* data, int sizeInBytes
         history.clear();
         historyIndex = -1;
         pushPattern (p, true);
+        syncBarsParam();
     }
 }
 
