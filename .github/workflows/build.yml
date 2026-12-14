@@ -1,0 +1,23 @@
+name: Build RiseUp
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (downloads JUCE)
+        run: cmake -S . -B build
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target RiseUp_VST3
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiseUp-VST3-Windows
+          path: build/RiseUp_artefacts/Release/VST3
