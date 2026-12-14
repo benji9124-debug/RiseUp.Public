@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -16,8 +19,21 @@ jobs:
       - name: Build VST3
         run: cmake --build build --config Release --target RiseUp_VST3
 
-      - name: Upload plugin
+      - name: Zip plugin
+        shell: pwsh
+        run: Compress-Archive -Path build/RiseUp_artefacts/Release/VST3/RiseUp.vst3 -DestinationPath RiseUp-Windows-VST3.zip
+
+      - name: Upload plugin (Actions tab)
         uses: actions/upload-artifact@v4
         with:
           name: RiseUp-VST3-Windows
           path: build/RiseUp_artefacts/Release/VST3
+
+      - name: Publish download (Releases page)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: RiseUp build ${{ github.run_number }}
+          body: Download RiseUp-Windows-VST3.zip, unzip it, and put the RiseUp.vst3 folder in C:\Program Files\Common Files\VST3
+          files: RiseUp-Windows-VST3.zip
+          make_latest: true
