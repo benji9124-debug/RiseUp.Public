@@ -1,0 +1,39 @@
+name: Build ChronoBeat
+
+on:
+  push:
+    paths:
+      - 'ChronoBeat/**'
+      - '.github/workflows/build-chronobeat.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ChronoBeat
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (downloads JUCE)
+        run: cmake -S . -B build
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target ChronoBeat_VST3
+
+      - name: Zip plugin
+        shell: pwsh
+        run: Compress-Archive -Path build/ChronoBeat_artefacts/Release/VST3/ChronoBeat.vst3 -DestinationPath ChronoBeat-Windows-VST3.zip
+
+      - name: Publish download (Releases page)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: chronobeat-${{ github.run_number }}
+          name: ChronoBeat build ${{ github.run_number }}
+          body: Download ChronoBeat-Windows-VST3.zip, unzip it, and put the ChronoBeat.vst3 folder in C:\Program Files\Common Files\VST3
+          files: ChronoBeat/ChronoBeat-Windows-VST3.zip
+          make_latest: false

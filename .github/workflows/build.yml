@@ -5,6 +5,8 @@ on:
     paths-ignore:
       - 'MyBassLine/**'
       - '.github/workflows/build-mybassline.yml'
+      - 'ChronoBeat/**'
+      - '.github/workflows/build-chronobeat.yml'
   workflow_dispatch:
 
 permissions:
